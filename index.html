@@ -472,7 +472,7 @@ const isPol=c=>!(D.np||[]).includes(c);
 /* tabs */
 let F='neg';
 function show(v,f){document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.v===v&&(!f||x.dataset.f===f)));['ov','db','rcs','cal','img','web','rto'].forEach(s=>$('#'+s).hidden=s!==v);if(v==='cal'){F=f||F;buildFilters();render();}if(v==='img')loadGal();window.scrollTo(0,0);}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='cal')ST={cat:'',g:'',hot:false,q:''};show(b.dataset.v,b.dataset.f);});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='cal')ST={cat:'',g:'',hot:false,q:'',m:''};show(b.dataset.v,b.dataset.f);});
 /* dashboard */
 const N=D.neg,P=D.pos;
 $('#hsub').textContent=`${INFO.lbl} · Tháng 11 và 12.2026, dữ liệu 01.11 đến 08.12 · ${D.groups.length} hội nhóm Facebook`;
@@ -514,7 +514,7 @@ function renderDB(){
  $('#hot').innerHTML=hot.length?hot.map(x=>`<button data-k="neg" data-s="${x.stt}"><div><b>${fmt(x.like)} like · ${fmt(x.cmt)} bình luận</b> <span class="muted">· ${esc(x.ngay)}</span></div><div>${esc(x.tt)}</div><span class="tag">${esc(pt(x.cat,0))}</span></button>`).join(''):'<p class="muted">Không có bài.</p>';
  $('#grp').innerHTML='<tr><th>Hội nhóm</th><th>Khu vực</th><th class="n">Tiêu cực</th><th class="n">Tích cực</th></tr>'+D.groups.filter(g=>g.c>0).map(g=>`<tr><td><a href="${esc(g.u)}" target="_blank" rel="noopener">${esc(g.n)}</a><div class="muted">${esc(g.s)}</div></td><td>${esc(g.kv)}</td><td class="n">${S.n.filter(x=>x.g===g.n).length}</td><td class="n">${S.p.filter(x=>x.g===g.n).length}</td></tr>`).join('');
 }
-$('#pols').onclick=e=>{const r=e.target.closest('.pol');if(!r)return;ST={cat:r.dataset.c,g:'',hot:false,q:''};show('cal','neg');};
+$('#pols').onclick=e=>{const r=e.target.closest('.pol');if(!r)return;ST={cat:r.dataset.c,g:'',hot:false,q:'',m:''};show('cal','neg');};
 $('#hot').onclick=e=>{const b=e.target.closest('button');if(b)openItem(b.dataset.k,+b.dataset.s);};
 $('#mks').innerHTML=`<div class="mk" style="left:calc(${7.5/NDAYS*100}%)"><span>08.11 Mùa Đông Xanh</span></div><div class="mk${INFO.mk2[0]>=11?' r':''}" style="left:calc(${(INFO.mk2[0]-0.5)/NDAYS*100}%)"><span style="top:14px">${INFO.mk2[1]}</span></div>`;
 $('#dfrom').onchange=renderDB;$('#dto').onchange=renderDB;
@@ -536,29 +536,34 @@ $('#cat0').innerHTML=D.cnt.map(([a,b])=>`<tr><td>${esc(a)}</td><td class="n">${b
 $('#finds').innerHTML=D.finds.map(f=>{f=f.replace(/^\d+\.\s*/,'');const i=f.indexOf(':');return i<0||i>90?`<li>${esc(f)}</li>`:`<li><b>${esc(f.slice(0,i))}:</b>${esc(f.slice(i+1))}</li>`}).join('');
 $('#rc').innerHTML=D.rc.map(r=>`<details class="rc"><summary><span class="num">${r.n}</span><span><b>${esc(r.goc)}</b><br><span class="muted">${esc(r.van_de)}</span></span><span class="muted">${esc(r.muc_do.split(',')[0])}</span></summary><div class="rcb"><div><b>Biểu hiện:</b> ${esc(r.v1)}</div><div><b>Vì sao:</b> ${esc(r.v2)}</div><div><b>Mức độ:</b> ${esc(r.muc_do)}</div><div><b>Bằng chứng:</b> ${esc(r.bang_chung)}</div><div><b>Cần xác minh nội bộ:</b> ${esc(r.xac_minh)}</div>${r.cs?`<div><b>Chính sách liên quan:</b> ${esc(r.cs)}</div>`:''}</div></details>`).join('');
 /* calendar */
-let ST={cat:'',g:'',hot:false,q:''};
-const src=()=>F==='neg'?N:F==='pos'?P:WEB;
+let ST={cat:'',g:'',hot:false,q:'',m:''};
+const src0=()=>F==='neg'?N:F==='pos'?P:WEB;
+const MONTHS=(()=>{const o=[];let y=+MIN.slice(0,4),m=+MIN.slice(5,7);const ey=+MAX.slice(0,4),em=+MAX.slice(5,7);while(y<ey||(y===ey&&m<=em)){o.push(String(m).padStart(2,'0')+'.'+y);m++;if(m>12){m=1;y++;}}return o;})();
+const src=()=>src0().filter(x=>!ST.m||x.ngay.slice(3)===ST.m);
 function buildFilters(){
  const a=src();const cats=[...new Set(a.map(x=>x.cat))];
  const cc=c=>a.filter(x=>x.cat===c).length;
- let h=`<div class="frow"><span>${F==='web'?'Loại nguồn':'Nhóm vấn đề'}</span><button class="chip" data-t="cat" data-v="" aria-pressed="${!ST.cat}">Tất cả<small>${a.length}</small></button>`+cats.map(c=>`<button class="chip" data-t="cat" data-v="${esc(c)}" aria-pressed="${ST.cat===c}">${esc(c)}<small>${cc(c)}</small></button>`).join('')+'</div>';
+ const a0=src0();let h=`<div class="frow"><span>Tháng</span><button class="chip" data-t="m" data-v="" aria-pressed="${!ST.m}">Tất cả<small>${a0.length}</small></button>`+MONTHS.map(m=>`<button class="chip" data-t="m" data-v="${m}" aria-pressed="${ST.m===m}">Tháng ${+m.slice(0,2)}<small>${a0.filter(x=>x.ngay.slice(3)===m).length}</small></button>`).join('')+'</div>';
+ h+=`<div class="frow"><span>${F==='web'?'Loại nguồn':'Nhóm vấn đề'}</span><button class="chip" data-t="cat" data-v="" aria-pressed="${!ST.cat}">Tất cả<small>${a.length}</small></button>`+cats.map(c=>`<button class="chip" data-t="cat" data-v="${esc(c)}" aria-pressed="${ST.cat===c}">${esc(c)}<small>${cc(c)}</small></button>`).join('')+'</div>';
  if(F!=='web'){const gs=[...new Set(a.map(x=>x.g))];h+=`<div class="frow"><span>Hội nhóm</span><button class="chip" data-t="g" data-v="" aria-pressed="${!ST.g}">Tất cả</button>`+gs.map(g=>`<button class="chip" data-t="g" data-v="${esc(g)}" aria-pressed="${ST.g===g}">${esc(g)}<small>${a.filter(x=>x.g===g).length}</small></button>`).join('')+'</div>';
   h+=`<div class="frow"><span>Mức độ</span><button class="chip" data-t="hot" data-v="" aria-pressed="${!ST.hot}">Tất cả</button><button class="chip" data-t="hot" data-v="1" aria-pressed="${ST.hot}">Nóng (từ ${HOT} tương tác)<small>${a.filter(x=>eng(x)>=HOT).length}</small></button><input type="search" id="q" placeholder="Tìm trong bài viết" value="${esc(ST.q)}" style="margin-left:auto"></div>`;}
  else h+=`<div class="frow"><span>Tìm</span><input type="search" id="q" placeholder="Tìm trong nguồn" value="${esc(ST.q)}"></div>`;
  $('#fbar').innerHTML=h;
  $('#q').oninput=e=>{ST.q=e.target.value;render();};
 }
-$('#fbar').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const t=b.dataset.t;ST[t]=t==='hot'?!!b.dataset.v:b.dataset.v;buildFilters();render();});
+$('#fbar').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const t=b.dataset.t;ST[t]=t==='hot'?!!b.dataset.v:b.dataset.v;if(t==='m'){const a=src();if(ST.cat&&!a.some(x=>x.cat===ST.cat))ST.cat='';if(ST.g&&!a.some(x=>x.g===ST.g))ST.g='';}buildFilters();render();});
 function rows(){const q=ST.q.trim().toLowerCase();return src().filter(x=>(!ST.cat||x.cat===ST.cat)&&(!ST.g||x.g===ST.g)&&(!ST.hot||eng(x)>=HOT)&&(!q||[x.tt,x.trich,x.tg,x.cat,x.g].join(' ').toLowerCase().includes(q)));}
 function chipFor(x){const cls=F==='pos'?'p':'';const hot=F!=='web'&&eng(x)>=HOT?' hot':'';return `<button class="ev2 ${cls}${hot}" data-s="${x.stt}" title="${esc(x.tt)}">${esc(x.tt)}</button>`;}
 function render(){
  const r=rows();$('#cnt').textContent=`${r.length} ${F==='web'?'nguồn':'bài'} · bấm vào bài để xem chi tiết, ảnh chụp, link`;
  const by={};r.forEach(x=>{(by[x.ngay]=by[x.ngay]||[]).push(x);});
  let h=['T2','T3','T4','T5','T6','T7','CN'].map(d=>`<div class="h">${d}</div>`).join('');
- const start=new Date(2026,9,26), LM=new Date(+MAX.slice(0,4),+MAX.slice(5,7)-1,+MAX.slice(8,10));
- for(let i=0;i<70;i++){const d=new Date(start);d.setDate(start.getDate()+i);if(i%7===0&&d>LM)break;
-  const inM=d.getMonth()===10||d.getMonth()===11, key=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.2026', it=by[key]||[];
-  const data=inM&&d<=LM, nm=d.getDate()===1&&d.getMonth()===11;
+ const LM=new Date(+MAX.slice(0,4),+MAX.slice(5,7)-1,+MAX.slice(8,10)), F0=new Date(+MIN.slice(0,4),+MIN.slice(5,7)-1,1);
+ let start,end,sm=-1;if(ST.m){sm=+ST.m.slice(0,2)-1;const y=+ST.m.slice(3);start=new Date(y,sm,1);end=new Date(y,sm+1,0);if(end>LM)end=LM;}else{start=new Date(F0);end=LM;}
+ start.setDate(start.getDate()-((start.getDay()+6)%7));
+ for(let i=0;i<70;i++){const d=new Date(start);d.setDate(start.getDate()+i);if(i%7===0&&d>end)break;
+  const inM=ST.m?d.getMonth()===sm:(d>=F0&&d<=new Date(LM.getFullYear(),LM.getMonth()+1,0)), key=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.2026', it=by[key]||[];
+  const data=inM&&d<=LM, nm=!ST.m&&d.getDate()===1&&d>F0;
   h+=`<div class="day ${inM?'':'out'}" ${data?'':'style="opacity:.45"'}><div class="dn"><b>${d.getDate()}${inM&&!nm?'':'.'+(d.getMonth()+1)}</b><span>${it.length?it.length+' bài':''}</span></div>${it.slice(0,3).map(chipFor).join('')}${it.length>3?`<button class="more" data-d="${key}">+${it.length-3} bài khác</button>`:''}</div>`;}
  $('#calg').innerHTML=h;
  $('#agenda').innerHTML=Object.keys(by).sort((a,b)=>a.slice(3,5)+a.slice(0,2)<b.slice(3,5)+b.slice(0,2)?-1:1).map(k=>`<div class="ad"><div>${k}</div>${by[k].map(chipFor).join('')}</div>`).join('')||'<p class="muted">Không có bài phù hợp bộ lọc.</p>';
