@@ -183,6 +183,11 @@ dialog::backdrop{background:rgba(10,15,12,.55)}
  .frow>span{width:100%}
  .verdict h2{font-size:22px}
 }
+.xlw{position:relative;margin-left:auto;align-self:center}
+.xlbtn{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+.xlpop{position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:310px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:14px;display:grid;gap:9px;font-size:13px}
+.xlpop[hidden]{display:none}.xlpop b{font-size:14px}.xlpop .xb{font:inherit;text-align:left;border:1px solid var(--line);background:var(--bg,#fff);color:var(--fg);border-radius:8px;padding:8px 10px;cursor:pointer}
+.xlpop .xb:hover{border-color:var(--acc)}.xlpop .xb:disabled{opacity:.5;cursor:wait}.xlpop small{color:var(--mut,#666)}
 </style>
 </head>
 <body>
@@ -190,7 +195,7 @@ dialog::backdrop{background:rgba(10,15,12,.55)}
 <header>
 <h1>Thu thập phản ứng thị trường - Tài xế GSM</h1>
 <div class="brsw" role="tablist" aria-label="Loại xe"><button data-w="2W"><b>2 bánh</b><small>2W · Bike</small></button><button data-w="4W"><b>4 bánh</b><small>4W · Car</small></button></div><p id="hsub"></p>
-<div class="segbar"><div class="sg"><span id="brname"></span><span>Hình thức:</span><button class="chip" data-h="CH">Cơ hữu</button><button class="chip" data-h="PLF">Platform</button></div></div>
+<div class="segbar"><div class="sg"><span id="brname"></span><span>Hình thức:</span><button class="chip" data-h="CH">Cơ hữu</button><button class="chip" data-h="PLF">Platform</button></div><div class="xlw"><button class="xlbtn" id="xlbtn" type="button">Xuất Excel</button><div class="xlpop" id="xlpop" hidden><b>Xuất báo cáo Excel</b><small>Khoảng ngày: <span id="xlrng"></span> (theo bộ lọc ngày ở tab Dashboard)</small><button class="xb" data-xs="cur" type="button">Phân khúc đang xem: <span id="xlcur"></span></button><button class="xb" data-xs="all" type="button">Cả 4 phân khúc (2W, 4W · Cơ hữu, Platform)</button><label><input type="checkbox" id="xlimg" checked> Kèm ảnh chụp bài viết (file nặng hơn)</label><small id="xlst" aria-live="polite"></small></div></div></div>
 </header>
 <nav role="tablist">
 <button role="tab" data-v="ov" aria-selected="false">Tổng quan</button>
@@ -590,6 +595,97 @@ $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))$('#dlg').close()
 /* gallery */
 let galDone=false;function loadGal(){if(galDone)return;galDone=true;$('#gal').innerHTML=N.filter(x=>IMG[String(x.stt)]).map(x=>`<figure data-s="${x.stt}" style="cursor:pointer"><img loading="lazy" alt="Ảnh chụp bài STT ${x.stt}" src="${IMG[String(x.stt)]}"><figcaption>#${x.stt} · ${esc(x.ngay)} · ${esc(x.tg)}</figcaption></figure>`).join('');}
 $('#gal').onclick=e=>{const f=e.target.closest('figure');if(f)openItem('neg',+f.dataset.s);};
+/* xuat excel */
+(function(){
+const XL_SRC='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+let xlP=null;const loadXL=()=>xlP||(xlP=new Promise((ok,no)=>{if(window.ExcelJS)return ok();const s=document.createElement('script');s.src=XL_SRC;s.onload=()=>ok();s.onerror=()=>{xlP=null;no(new Error('Không tải được thư viện Excel, kiểm tra kết nối mạng rồi thử lại.'));};document.head.appendChild(s);}));
+const SEGNAME={'2W-CH':'2W Cơ hữu','2W-PLF':'2W Platform','4W-CH':'4W Cơ hữu','4W-PLF':'4W Platform'};
+const toDate=d=>{const m=/^(\d\d)\.(\d\d)\.(\d{4})$/.exec(d||'');return m?new Date(Date.UTC(+m[3],+m[2]-1,+m[1])):null;};
+const num=v=>{const n=parseInt(String(v??'').replace(/\D/g,''),10);return isNaN(n)?0:n;};
+const clean=s=>String(s??'').replace(/\s+/g,' ').trim();
+const HEAD={font:{bold:true,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FF0B7A5B'}},alignment:{vertical:'middle',horizontal:'center',wrapText:true}};
+function styleHead(row){row.height=32;row.eachCell(c=>{c.font=HEAD.font;c.fill=HEAD.fill;c.alignment=HEAD.alignment;c.border={bottom:{style:'thin',color:{argb:'FF0B7A5B'}}};});}
+function rangeNow(){let a=$('#dfrom').value||MIN,b=$('#dto').value||MAX;if(a>b)[a,b]=[b,a];return [a,b];}
+function pick(seg,a,b){const S=SEGS[seg];const inR=x=>{const d=iso(x.ngay||'');return d>=a&&d<=b;};
+ return [...S.neg.filter(inR).map(x=>({...x,kind:'neg',seg})),...S.pos.filter(inR).map(x=>({...x,kind:'pos',seg}))];}
+async function build(scope,withImg,status){
+ await loadXL();
+ const [a,b]=rangeNow();const segs=scope==='all'?Object.keys(SEGS):[SEG];
+ const rows=segs.flatMap(s=>pick(s,a,b)).sort((x,y)=>segs.indexOf(x.seg)-segs.indexOf(y.seg)||(x.kind===y.kind?0:x.kind==='neg'?-1:1)||(iso(y.ngay)<iso(x.ngay)?-1:iso(y.ngay)>iso(x.ngay)?1:0));
+ const wb=new ExcelJS.Workbook();wb.creator='Dashboard phản ứng tài xế GSM';wb.created=new Date();
+ const now=new Date(), nowTxt=now.toLocaleString('vi-VN');
+ /* Tong quan */
+ const ws0=wb.addWorksheet('Tổng quan',{views:[{showGridLines:false}]});
+ ws0.columns=[{width:22},{width:16},{width:16},{width:14},{width:16},{width:18},{width:18}];
+ ws0.addRow(['Thu thập phản ứng thị trường - Tài xế GSM']).font={bold:true,size:15,color:{argb:'FF0B7A5B'}};
+ ws0.addRow([`Kỳ dữ liệu: ${vn(a)} đến ${vn(b)}`]);
+ ws0.addRow([`Phạm vi: ${segs.map(s=>SEGNAME[s]+' ('+SEGS[s].info.lbl+')').join('; ')}`]);
+ ws0.addRow([`Xuất lúc: ${nowTxt}. Bài "nóng" là bài có từ ${HOT} lượt tương tác (like + bình luận) trở lên.`]);
+ ws0.addRow([]);
+ const h1=ws0.addRow(['Phân khúc','Bài tiêu cực','Bài tích cực','Bài nóng','Tổng like','Tổng bình luận','Tổng tương tác']);styleHead(h1);
+ segs.forEach(s=>{const r=rows.filter(x=>x.seg===s);const L=r.reduce((t,x)=>t+num(x.like),0),C=r.reduce((t,x)=>t+num(x.cmt),0);
+  ws0.addRow([SEGNAME[s],r.filter(x=>x.kind==='neg').length,r.filter(x=>x.kind==='pos').length,r.filter(x=>num(x.like)+num(x.cmt)>=HOT).length,L,C,L+C]);});
+ if(segs.length>1){const L=rows.reduce((t,x)=>t+num(x.like),0),C=rows.reduce((t,x)=>t+num(x.cmt),0);
+  const tr=ws0.addRow(['Tổng',rows.filter(x=>x.kind==='neg').length,rows.filter(x=>x.kind==='pos').length,rows.filter(x=>num(x.like)+num(x.cmt)>=HOT).length,L,C,L+C]);tr.font={bold:true};}
+ ws0.addRow([]);
+ ws0.addRow(['Nhóm vấn đề tiêu cực theo số bài']).font={bold:true,size:12};
+ const h2=ws0.addRow(['Phân khúc','Nhóm vấn đề','Số bài','Tổng tương tác','Bài nóng']);styleHead(h2);
+ ws0.getColumn(2).width=34;
+ segs.forEach(s=>{const m={};rows.filter(x=>x.seg===s&&x.kind==='neg').forEach(x=>{const k=topicOf(x.cat);m[k]=m[k]||[0,0,0];m[k][0]++;m[k][1]+=num(x.like)+num(x.cmt);if(num(x.like)+num(x.cmt)>=HOT)m[k][2]++;});
+  Object.entries(m).sort((p,q)=>q[1][0]-p[1][0]||q[1][1]-p[1][1]).forEach(([k,v])=>ws0.addRow([SEGNAME[s],k,...v]));});
+ ws0.eachRow(r=>r.eachCell(c=>{if(typeof c.value==='number')c.numFmt='#,##0';}));
+ /* Bai viet */
+ const ws=wb.addWorksheet('Bài viết',{views:[{state:'frozen',ySplit:1,xSplit:0}]});
+ const cols=[['STT',6],['Phân khúc',13],['Loại',10],['Ngày đăng',12],['Giờ',7],['Nhóm vấn đề',24],['Nội dung bài (tóm tắt)',48],['Trích bình luận / bài liên quan',55],['Người đăng',18],['Hội nhóm Facebook',28],['Like',8],['Bình luận',10],['Tổng tương tác',11],['Mức độ',9],['Link bài gốc',14]];
+ if(withImg)cols.push(['Ảnh chụp bài',20]);
+ ws.columns=cols.map(([h,w])=>({header:h,width:w}));styleHead(ws.getRow(1));
+ ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cols.length}};
+ let nImg=0;
+ rows.forEach((x,i)=>{const L=num(x.like),C=num(x.cmt);
+  const r=ws.addRow([i+1,SEGNAME[x.seg],x.kind==='neg'?'Tiêu cực':'Tích cực',toDate(x.ngay)||x.ngay,clean(x.time),topicOf(x.cat),clean(x.tt),clean(x.trich),clean(x.tg),clean(x.g),L,C,L+C,L+C>=HOT?'Nóng':'',x.link?{text:'Mở bài',hyperlink:x.link}:'']);
+  r.getCell(4).numFmt='dd/mm/yyyy';[11,12,13].forEach(k=>r.getCell(k).numFmt='#,##0');
+  r.eachCell(c=>c.alignment={vertical:'top',wrapText:true});[1,3,4,5,11,12,13,14].forEach(k=>r.getCell(k).alignment={vertical:'top',horizontal:'center'});
+  if(x.link)r.getCell(15).font={color:{argb:'FF0563C1'},underline:true};
+  if(x.kind==='neg')r.getCell(3).font={color:{argb:'FFC0392B'},bold:true};else r.getCell(3).font={color:{argb:'FF0B7A5B'},bold:true};
+  if(L+C>=HOT)r.getCell(14).font={color:{argb:'FFC0392B'},bold:true};
+  const lines=Math.max(Math.ceil(clean(x.tt).length/52),Math.ceil(clean(x.trich).length/60),1);
+  let h=Math.min(Math.max(lines*15+6,30),180);
+  const im=withImg&&x.kind==='neg'&&IMGS[x.seg]&&IMGS[x.seg][String(x.stt)];
+  if(im){const id=wb.addImage({base64:im,extension:'png'});const W=130,H=Math.round(W*800/320);
+   ws.addImage(id,{tl:{col:cols.length-1+0.05,row:r.number-1+0.05},ext:{width:W,height:H},editAs:'oneCell'});h=Math.max(h,H*0.75+8);nImg++;}
+  r.height=h;});
+ /* RTO */
+ const wr=wb.addWorksheet('RTO',{views:[{state:'frozen',ySplit:1}]});
+ wr.columns=[{header:'Đợt cập nhật',width:22},{header:'Ngày',width:9},{header:'Nội dung',width:60},{header:'Ghi chú thêm',width:50},{header:'Like / Bình luận',width:13},{header:'Hội nhóm',width:22},{header:'Link bài gốc',width:13}];styleHead(wr.getRow(1));
+ document.querySelectorAll('#rto .card').forEach(card=>{const t=card.querySelector('h2');const tb=card.querySelector('table');if(!tb)return;
+  tb.querySelectorAll('tr').forEach(tr=>{const td=tr.querySelectorAll('td');if(td.length<4)return;const md=td[1].querySelector('.muted');const note=md?md.textContent:'';const main=clean(td[1].textContent.replace(note,''));const ln=td[3].querySelector('a');
+   const r=wr.addRow([clean(t&&t.textContent),clean(td[0].textContent),main,clean(note),clean(td[2].textContent),clean(td[3].textContent),ln?{text:'Mở bài',hyperlink:ln.href}:'']);
+   r.eachCell(c=>c.alignment={vertical:'top',wrapText:true});if(ln)r.getCell(7).font={color:{argb:'FF0563C1'},underline:true};
+   r.height=Math.min(Math.max(Math.ceil((main.length+note.length)/70)*15+6,30),120);});});
+ /* Ghi chu */
+ const wn=wb.addWorksheet('Ghi chú',{views:[{showGridLines:false}]});wn.columns=[{width:18},{width:100}];
+ const hn=wn.addRow(['Phân khúc','Phạm vi và cách thu thập']);styleHead(hn);
+ segs.forEach(s=>{const I=SEGS[s].info;const r=wn.addRow([SEGNAME[s],`${I.lbl}. Phạm vi: ${clean(I.scope)}. Cách thu thập: ${clean(I.how)}.`]);r.alignment={vertical:'top',wrapText:true};r.height=75;});
+ wn.addRow([]);
+ ['Like, Bình luận: số đếm tại thời điểm quét, có thể tăng sau đó.','Ảnh chụp: chỉ bài tiêu cực có ảnh chụp lưu trong dashboard mới có ảnh; bài khác bấm "Mở bài" để xem bài gốc.','Nội dung là tóm tắt và trích dẫn ngắn từ bài đăng công khai trong các nhóm tài xế; không phải số liệu chính thức của Green SM.'].forEach(t=>{const r=wn.addRow(['',t]);r.alignment={wrapText:true,vertical:'top'};r.height=30;});
+ status.textContent=`Đang tạo file (${rows.length} bài${withImg?', '+nImg+' ảnh':''})...`;
+ const buf=await wb.xlsx.writeBuffer();
+ const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ const fn=`Phan_ung_tai_xe_GSM_${scope==='all'?'4_phan_khuc':SEG}_${vn(a).replace(/\./g,'')}-${vn(b).replace(/\./g,'')}.xlsx`;
+ const u=URL.createObjectURL(blob);const lk=document.createElement('a');lk.href=u;lk.download=fn;lk.addEventListener('click',e=>e.stopPropagation());document.body.appendChild(lk);lk.click();lk.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+ window.__xlLast={fn,rows:rows.length,img:nImg,size:blob.size};
+ return {fn,rows:rows.length,img:nImg};
+}
+window.__xlBuild=build;
+const pop=$('#xlpop'),btn=$('#xlbtn'),st=$('#xlst');
+const sync=()=>{const [a,b]=rangeNow();$('#xlrng').textContent=`${vn(a)} đến ${vn(b)}`;$('#xlcur').textContent=SEGNAME[SEG];};
+btn.onclick=e=>{e.stopPropagation();sync();pop.hidden=!pop.hidden;st.textContent='';};
+document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&e.target!==btn)pop.hidden=true;});
+pop.querySelectorAll('[data-xs]').forEach(b=>b.onclick=async()=>{const bs=pop.querySelectorAll('[data-xs]');bs.forEach(x=>x.disabled=true);st.textContent='Đang chuẩn bị...';
+ try{const r=await build(b.dataset.xs,$('#xlimg').checked,st);st.textContent=`Đã xuất ${r.rows} bài${$('#xlimg').checked?', '+r.img+' ảnh':''}: ${r.fn}`;}
+ catch(err){st.textContent='Lỗi: '+err.message;}finally{bs.forEach(x=>x.disabled=false);}});
+})();
+
 </script>
 </body>
 </html>
