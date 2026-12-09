@@ -195,7 +195,7 @@ dialog::backdrop{background:rgba(10,15,12,.55)}
 <header>
 <h1>Thu thập phản ứng thị trường - Tài xế GSM</h1>
 <div class="brsw" role="tablist" aria-label="Loại xe"><button data-w="2W"><b>2 bánh</b><small>2W · Bike</small></button><button data-w="4W"><b>4 bánh</b><small>4W · Car</small></button></div><p id="hsub"></p>
-<div class="segbar"><div class="sg"><span id="brname"></span><span>Hình thức:</span><button class="chip" data-h="CH">Cơ hữu</button><button class="chip" data-h="PLF">Platform</button></div><div class="xlw"><button class="xlbtn" id="xlbtn" type="button">Xuất Excel</button><div class="xlpop" id="xlpop" hidden><b>Xuất báo cáo Excel</b><small>Khoảng ngày: <span id="xlrng"></span> (theo bộ lọc ngày ở tab Dashboard)</small><button class="xb" data-xs="cur" type="button">Phân khúc đang xem: <span id="xlcur"></span></button><button class="xb" data-xs="all" type="button">Cả 4 phân khúc (2W, 4W · Cơ hữu, Platform)</button><label><input type="checkbox" id="xlimg" checked> Kèm ảnh chụp bài viết (file nặng hơn)</label><small id="xlst" aria-live="polite"></small></div></div></div>
+<div class="segbar"><div class="sg"><span id="brname"></span><span>Hình thức:</span><button class="chip" data-h="CH">Cơ hữu</button><button class="chip" data-h="PLF">Platform</button></div><div class="xlw"><button class="xlbtn" id="xlbtn" type="button">Xuất Excel</button><div class="xlpop" id="xlpop" hidden><b>Xuất báo cáo Excel</b><small>Khoảng ngày: <span id="xlrng"></span> (theo bộ lọc ngày ở tab Dashboard)</small><button class="xb" data-xs="cur" type="button">Phân khúc đang xem: <span id="xlcur"></span></button><button class="xb" data-xs="all" type="button">Cả 4 phân khúc (2W, 4W · Cơ hữu, Platform)</button><label><input type="checkbox" id="xlimg" checked> Kèm ảnh chụp bài viết và ảnh Dashboard (file nặng hơn)</label><small id="xlst" aria-live="polite"></small></div></div></div>
 </header>
 <nav role="tablist">
 <button role="tab" data-v="ov" aria-selected="false">Tổng quan</button>
@@ -609,7 +609,7 @@ function rangeNow(){let a=$('#dfrom').value||MIN,b=$('#dto').value||MAX;if(a>b)[
 function pick(seg,a,b){const S=SEGS[seg];const inR=x=>{const d=iso(x.ngay||'');return d>=a&&d<=b;};
  return [...S.neg.filter(inR).map(x=>({...x,kind:'neg',seg})),...S.pos.filter(inR).map(x=>({...x,kind:'pos',seg}))];}
 async function build(scope,withImg,status){
- await loadXL();
+ await loadXL();let nShot=0;
  const [a,b]=rangeNow();const segs=scope==='all'?Object.keys(SEGS):[SEG];
  const rows=segs.flatMap(s=>pick(s,a,b)).sort((x,y)=>segs.indexOf(x.seg)-segs.indexOf(y.seg)||(x.kind===y.kind?0:x.kind==='neg'?-1:1)||(iso(y.ngay)<iso(x.ngay)?-1:iso(y.ngay)>iso(x.ngay)?1:0));
  const wb=new ExcelJS.Workbook();wb.creator='Dashboard phản ứng tài xế GSM';wb.created=new Date();
@@ -634,6 +634,57 @@ async function build(scope,withImg,status){
  segs.forEach(s=>{const m={};rows.filter(x=>x.seg===s&&x.kind==='neg').forEach(x=>{const k=topicOf(x.cat);m[k]=m[k]||[0,0,0];m[k][0]++;m[k][1]+=num(x.like)+num(x.cmt);if(num(x.like)+num(x.cmt)>=HOT)m[k][2]++;});
   Object.entries(m).sort((p,q)=>q[1][0]-p[1][0]||q[1][1]-p[1][1]).forEach(([k,v])=>ws0.addRow([SEGNAME[s],k,...v]));});
  ws0.eachRow(r=>r.eachCell(c=>{if(typeof c.value==='number')c.numFmt='#,##0';}));
+ /* Dashboard sheets */
+ for(const s of segs){
+  status.textContent=`Đang dựng sheet Dashboard ${SEGNAME[s]}...`;
+  const S=SEGS[s],inR=x=>{const d=iso(x.ngay||'');return d>=a&&d<=b;},full=a===MIN&&b===MAX;
+  const st=(lo,hi)=>{const n=S.neg.filter(x=>{const d=iso(x.ngay);return d>=lo&&d<=hi;}),p=S.pos.filter(x=>{const d=iso(x.ngay);return d>=lo&&d<=hi;});const pol=n.filter(x=>!(S.np||[]).includes(x.cat));const e=r=>r.reduce((t,x)=>t+num(x.like)+num(x.cmt),0);const gs=S.groups.filter(g=>n.some(x=>x.g===g.n));return {n,p,pol,eN:e(n),eP:e(p),gs,negPct:n.length+p.length?Math.round(n.length/(n.length+p.length)*100):0,polPct:n.length?Math.round(pol.length/n.length*100):0};};
+  const K=st(a,b),A=st(MIN,MAX);
+  const wd=wb.addWorksheet('Dashboard '+SEGNAME[s],{views:[{showGridLines:false}]});
+  wd.columns=[{width:34},{width:14},{width:14},{width:14},{width:46},{width:3}];
+  wd.addRow([`Dashboard - ${SEGNAME[s]} (${S.info.lbl})`]).font={bold:true,size:15,color:{argb:'FF0B7A5B'}};
+  wd.addRow([`Khoảng ngày: ${vn(a)} đến ${vn(b)}${full?' (cả kỳ)':`; cột "Cả kỳ" là số của ${vn(MIN)} đến ${vn(MAX)} để so sánh`}`]);
+  wd.addRow([]);
+  const sec=t=>{const r=wd.addRow([t]);r.font={bold:true,size:12,color:{argb:'FF0B7A5B'}};r.height=20;};
+  sec('Chỉ số chính');
+  styleHead(wd.addRow(['Chỉ số','Khoảng đã chọn','Cả kỳ','','Diễn giải']));
+  const kv=[...new Set(K.gs.map(g=>g.kv))];
+  [[`Ý kiến về ${S.info.sn} là tiêu cực`,K.negPct/100,A.negPct/100,`${K.n.length} bài tiêu cực, ${K.p.length} bài tích cực`,'0%'],
+   ['Bài tiêu cực do chính sách, quy trình',K.polPct/100,A.polPct/100,`${K.pol.length}/${K.n.length} bài; ${K.n.length-K.pol.length} bài ngoài chính sách (${(S.np||[]).map(c=>pt(c,0)).join(', ')})`,'0%'],
+   ['Lượt like và bình luận trên bài tiêu cực',K.eN,A.eN,K.eP?`Gấp ${(K.eN/K.eP).toFixed(1).replace('.',',')} lần bài tích cực`:'Không có bài tích cực trong khoảng này','#,##0'],
+   ['Hội nhóm có bài phản ánh',`${K.gs.length}/${S.groups.length}`,`${A.gs.length}/${S.groups.length}`,kv.length?'Khu vực: '+kv.join(', '):'Không có','@']
+  ].forEach(([l,v,c,d,f])=>{const r=wd.addRow([l,v,c,'',d]);r.getCell(2).numFmt=f;r.getCell(3).numFmt=f;r.getCell(2).font={bold:true,size:13};r.getCell(3).font={color:{argb:'FF777777'}};[2,3].forEach(k=>r.getCell(k).alignment={horizontal:'center',vertical:'middle'});r.getCell(1).alignment=r.getCell(5).alignment={wrapText:true,vertical:'middle'};r.height=34;});
+  wd.addRow([]);
+  sec('Topic đang viral (xếp theo tổng like và bình luận)');
+  styleHead(wd.addRow(['Topic','Số bài','Tương tác','','Biểu hiện']));
+  const pcs=S.cnt.map(([c])=>{const it=K.n.filter(x=>x.cat===c);return {c,n:it.length,e:it.reduce((t,x)=>t+num(x.like)+num(x.cmt),0)};}).filter(p=>p.n).sort((x,y)=>y.e-x.e||y.n-x.n);
+  const t0=wd.rowCount+1;
+  pcs.forEach(p=>{const r=wd.addRow([pt(p.c,0),p.n,p.e,'',pt(p.c,1)]);r.getCell(3).numFmt='#,##0';r.eachCell(c=>c.alignment={wrapText:true,vertical:'top'});[2,3].forEach(k=>r.getCell(k).alignment={horizontal:'center',vertical:'top'});r.height=Math.min(Math.max(Math.ceil(String(pt(p.c,1)).length/48)*15+4,20),90);});
+  if(pcs.length)wd.addConditionalFormatting({ref:`C${t0}:C${t0+pcs.length-1}`,rules:[{type:'dataBar',cfvo:[{type:'num',value:0},{type:'max'}],color:{argb:'FFE57373'},gradient:false}]});
+  wd.addRow([]);
+  sec('Phản ứng theo ngày');
+  styleHead(wd.addRow(['Ngày','Tiêu cực','Tích cực','Tổng','Mốc chính sách']));
+  const mks={'08.11':'Bắt đầu Mùa Đông Xanh'};{const m=S.info.mk2;if(m&&m[0]){mks[String(m[0]).padStart(2,'0')+'.11']=String(m[1]).replace(/^\d+\.\d+\s*/,'');}}
+  const d0=wd.rowCount+1;let nd=0;
+  for(let t=new Date(Date.UTC(+a.slice(0,4),+a.slice(5,7)-1,+a.slice(8,10)));t<=new Date(Date.UTC(+b.slice(0,4),+b.slice(5,7)-1,+b.slice(8,10)));t.setUTCDate(t.getUTCDate()+1)){
+   const dd=String(t.getUTCDate()).padStart(2,'0')+'.'+String(t.getUTCMonth()+1).padStart(2,'0'),key=dd+'.'+t.getUTCFullYear();
+   const n=S.neg.filter(x=>x.ngay===key).length,p=S.pos.filter(x=>x.ngay===key).length;
+   const r=wd.addRow([new Date(t),n,p,n+p,mks[dd]||'']);r.getCell(1).numFmt='dd/mm/yyyy';[1,2,3,4].forEach(k=>r.getCell(k).alignment={horizontal:'center'});if(mks[dd])r.getCell(5).font={bold:true,color:{argb:'FF0B7A5B'}};nd++;}
+  if(nd){wd.addConditionalFormatting({ref:`B${d0}:B${d0+nd-1}`,rules:[{type:'dataBar',cfvo:[{type:'num',value:0},{type:'max'}],color:{argb:'FFE57373'},gradient:false}]});
+   wd.addConditionalFormatting({ref:`C${d0}:C${d0+nd-1}`,rules:[{type:'dataBar',cfvo:[{type:'num',value:0},{type:'max'}],color:{argb:'FF66BB6A'},gradient:false}]});}
+  wd.addRow([]);
+  sec('Bài nóng nhất');
+  styleHead(wd.addRow(['Nội dung','Like','Bình luận','Ngày','Topic · Link']));
+  [...K.n].sort((x,y)=>num(y.like)+num(y.cmt)-num(x.like)-num(x.cmt)).slice(0,4).forEach(x=>{const r=wd.addRow([clean(x.tt),num(x.like),num(x.cmt),toDate(x.ngay)||x.ngay,{text:pt(x.cat,0)+' · Mở bài',hyperlink:x.link}]);r.getCell(4).numFmt='dd/mm/yyyy';[2,3].forEach(k=>r.getCell(k).numFmt='#,##0');r.eachCell(c=>c.alignment={wrapText:true,vertical:'top'});[2,3,4].forEach(k=>r.getCell(k).alignment={horizontal:'center',vertical:'top'});r.getCell(5).font={color:{argb:'FF0563C1'},underline:true};r.height=Math.min(Math.max(Math.ceil(clean(x.tt).length/36)*15+4,20),120);});
+  wd.addRow([]);
+  sec('Phản ánh theo hội nhóm');
+  styleHead(wd.addRow(['Hội nhóm','Tiêu cực','Tích cực','Khu vực','Quy mô · Link']));
+  S.groups.filter(g=>g.c>0).forEach(g=>{const r=wd.addRow([g.n,K.n.filter(x=>x.g===g.n).length,K.p.filter(x=>x.g===g.n).length,g.kv,{text:g.s+' · Mở nhóm',hyperlink:g.u}]);r.getCell(1).alignment={wrapText:true,vertical:'top'};[2,3,4].forEach(k=>r.getCell(k).alignment={horizontal:'center',vertical:'top'});r.getCell(5).font={color:{argb:'FF0563C1'},underline:true};});
+  if(withImg){status.textContent=`Đang chụp ảnh Dashboard ${SEGNAME[s]}...`;const png=await snapDB(s,a,b);
+   if(png){wd.getColumn(7).width=2;const id=wb.addImage({base64:png.data,extension:'png'});const W=760,H=Math.round(W*png.h/png.w);
+    const r=wd.getCell('H1');r.value='Ảnh chụp màn hình Dashboard (như trên web)';r.font={bold:true,color:{argb:'FF0B7A5B'}};
+    wd.addImage(id,{tl:{col:7,row:1.2},ext:{width:W,height:H},editAs:'oneCell'});nShot++;}}
+ }
  /* Bai viet */
  const ws=wb.addWorksheet('Bài viết',{views:[{state:'frozen',ySplit:1,xSplit:0}]});
  const cols=[['STT',6],['Phân khúc',13],['Loại',10],['Ngày đăng',12],['Giờ',7],['Nhóm vấn đề',24],['Nội dung bài (tóm tắt)',48],['Trích bình luận / bài liên quan',55],['Người đăng',18],['Hội nhóm Facebook',28],['Like',8],['Bình luận',10],['Tổng tương tác',11],['Mức độ',9],['Link bài gốc',14]];
@@ -673,16 +724,31 @@ async function build(scope,withImg,status){
  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  const fn=`Phan_ung_tai_xe_GSM_${scope==='all'?'4_phan_khuc':SEG}_${vn(a).replace(/\./g,'')}-${vn(b).replace(/\./g,'')}.xlsx`;
  const u=URL.createObjectURL(blob);const lk=document.createElement('a');lk.href=u;lk.download=fn;lk.addEventListener('click',e=>e.stopPropagation());document.body.appendChild(lk);lk.click();lk.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
- window.__xlLast={fn,rows:rows.length,img:nImg,size:blob.size};
- return {fn,rows:rows.length,img:nImg};
+ window.__xlLast={fn,rows:rows.length,img:nImg,shot:nShot,size:blob.size};
+ return {fn,rows:rows.length,img:nImg,shot:nShot};
 }
 window.__xlBuild=build;
+const H2C_SRC='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+let h2P=null;const loadH2C=()=>h2P||(h2P=new Promise((ok,no)=>{if(window.html2canvas)return ok();const s=document.createElement('script');s.src=H2C_SRC;s.onload=()=>ok();s.onerror=()=>{h2P=null;no(new Error('h2c'));};document.head.appendChild(s);}));
+function snapDB(seg,a,b){return new Promise(async res=>{let fr,done=false;const fin=v=>{if(done)return;done=true;try{fr&&fr.remove();}catch(e){}res(v);};setTimeout(()=>fin(null),45000);
+ try{await loadH2C();fr=document.createElement('iframe');fr.setAttribute('aria-hidden','true');fr.style.cssText='position:fixed;left:-12000px;top:0;width:1240px;height:1000px;border:0';
+  fr.src=location.href.split('#')[0]+'#seg='+encodeURIComponent(seg)+'&tab=db';
+  fr.onload=async()=>{try{const w=fr.contentWindow,doc=fr.contentDocument;
+    for(let i=0;i<40&&!(doc.querySelector('#evid .ev'));i++)await new Promise(r=>setTimeout(r,250));
+    doc.getElementById('dfrom').value=a;doc.getElementById('dto').value=b;w.renderDB();
+    const x=doc.querySelector('.xlw');if(x)x.style.display='none';
+    await new Promise(r=>setTimeout(r,400));
+    const wrap=doc.createElement('div');const hd=doc.querySelector('header');const db=doc.getElementById('db');
+    const el=db;const c=await html2canvas(el,{backgroundColor:'#ffffff',scale:1,logging:false,windowWidth:1240,useCORS:true});
+    fin({data:c.toDataURL('image/png'),w:c.width,h:c.height});}catch(e){fin(null);}};
+  document.body.appendChild(fr);}catch(e){fin(null);}});}
+
 const pop=$('#xlpop'),btn=$('#xlbtn'),st=$('#xlst');
 const sync=()=>{const [a,b]=rangeNow();$('#xlrng').textContent=`${vn(a)} đến ${vn(b)}`;$('#xlcur').textContent=SEGNAME[SEG];};
 btn.onclick=e=>{e.stopPropagation();sync();pop.hidden=!pop.hidden;st.textContent='';};
 document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&e.target!==btn)pop.hidden=true;});
 pop.querySelectorAll('[data-xs]').forEach(b=>b.onclick=async()=>{const bs=pop.querySelectorAll('[data-xs]');bs.forEach(x=>x.disabled=true);st.textContent='Đang chuẩn bị...';
- try{const r=await build(b.dataset.xs,$('#xlimg').checked,st);st.textContent=`Đã xuất ${r.rows} bài${$('#xlimg').checked?', '+r.img+' ảnh':''}: ${r.fn}`;}
+ try{const r=await build(b.dataset.xs,$('#xlimg').checked,st);st.textContent=`Đã xuất ${r.rows} bài${$('#xlimg').checked?', '+r.img+' ảnh bài, '+r.shot+' ảnh dashboard':''}: ${r.fn}`;}
  catch(err){st.textContent='Lỗi: '+err.message;}finally{bs.forEach(x=>x.disabled=false);}});
 })();
 
